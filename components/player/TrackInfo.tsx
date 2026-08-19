@@ -7,11 +7,11 @@ import { getSongArtistLine, getSongSubtitleLine } from '@/lib/catalogUtils';
 interface TrackInfoProps {
   currentSong: Song | null;
   isPlaying: boolean;
-  activeFilters: ActiveFilter[];
+  activeFilters?: ActiveFilter[];
   onFilterClick?: (dimension: ActiveFilter['dimension'], value: string) => void;
 }
 
-export function TrackInfo({ currentSong, isPlaying, activeFilters, onFilterClick }: TrackInfoProps) {
+export function TrackInfo({ currentSong, isPlaying, activeFilters = [], onFilterClick }: TrackInfoProps) {
   if (!currentSong) {
     return (
       <div className="text-center my-4 px-4">

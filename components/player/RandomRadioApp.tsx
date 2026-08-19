@@ -1,26 +1,29 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Song } from '@/types/music';
-import { getAllSongs } from '@/lib/dataProvider';
+import { Song, ActiveFilter, FilterDimension } from '@/types/music';
+import { subscribeSongs } from '@/lib/dataProvider';
+import { CatalogStatus } from '@/lib/firestore';
+import { getAccentForSong, toggleFilter } from '@/lib/catalogUtils';
 import { useRadioPlayer } from '@/hooks/useRadioPlayer';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useMediaSession } from '@/hooks/useMediaSession';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 
 import { Header } from '@/components/navigation/Header';
-import { GenreBar } from '@/components/navigation/GenreBar';
+import { FilterBar } from '@/components/navigation/FilterBar';
+import { BrowseDrawer } from '@/components/navigation/BrowseDrawer';
+import { HomeView } from '@/components/home/HomeView';
 import { AlbumArt } from '@/components/player/AlbumArt';
 import { TrackInfo } from '@/components/player/TrackInfo';
-import { ProgressBar } from '@/components/player/ProgressBar';
-import { PlayerControls } from '@/components/player/PlayerControls';
-import { VolumeControl } from '@/components/player/VolumeControl';
 import { AudioVisualizer } from '@/components/player/AudioVisualizer';
+import { BottomPlayerBar } from '@/components/player/BottomPlayerBar';
 
 import { QueueDrawer } from '@/components/queue/QueueDrawer';
 import { SearchModal } from '@/components/search/SearchModal';
 import { FavoritesModal } from '@/components/library/FavoritesModal';
 import { HistoryModal } from '@/components/library/HistoryModal';
+import { MyLibraryModal } from '@/components/library/MyLibraryModal';
 import { ShortcutsModal } from '@/components/modals/ShortcutsModal';
 import { SongUploadModal } from '@/components/modals/SongUploadModal';
 import { StartRadioOverlay } from '@/components/modals/StartRadioOverlay';
@@ -34,15 +37,19 @@ import { AlertCircle } from 'lucide-react';
 export function RandomRadioApp() {
   const [allSongs, setAllSongs] = useState<Song[]>([]);
   const [isCatalogLoaded, setIsCatalogLoaded] = useState(false);
+  const [catalogStatus, setCatalogStatus] = useState<CatalogStatus>('loading');
 
   // Active Listening Room state (null = Solo Mode, string = Room Mode)
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
 
-  // Modal open states
+  // View / modal open states
+  const [isHomeOpen, setIsHomeOpen] = useState(false);
+  const [isBrowseOpen, setIsBrowseOpen] = useState(false);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isFavoritesOpen, setIsFavoritesOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCreateRoomOpen, setIsCreateRoomOpen] = useState(false);
@@ -51,19 +58,16 @@ export function RandomRadioApp() {
   // Favorites hook
   const { favoriteIds, toggleFavorite, isFavorite, getFavoriteSongs } = useFavorites();
 
-  // Load initial catalog
+  // Realtime catalog: Firestore listener → library, search & filters update live
   useEffect(() => {
-    async function loadCatalog() {
-      try {
-        const songs = await getAllSongs();
+    const unsubscribe = subscribeSongs(
+      (songs) => {
         setAllSongs(songs);
-      } catch (err) {
-        console.error('Failed to load songs:', err);
-      } finally {
         setIsCatalogLoaded(true);
-      }
-    }
-    loadCatalog();
+      },
+      (status) => setCatalogStatus(status)
+    );
+    return unsubscribe;
   }, []);
 
   // Radio Player engine (Solo mode)
@@ -77,7 +81,7 @@ export function RandomRadioApp() {
     bufferedTime,
     volume,
     isMuted,
-    activeGenre,
+    activeFilters,
     repeatMode,
     isShuffle,
     error,
@@ -85,7 +89,6 @@ export function RandomRadioApp() {
     currentSong,
     queue,
     currentIndex,
-    history,
     recentlyPlayed,
     startRadio,
     togglePlay,
@@ -96,17 +99,18 @@ export function RandomRadioApp() {
     seek,
     setVolume,
     toggleMute,
-    setGenre,
+    setFilters,
     jumpToSong,
     removeFromQueue,
     reshuffle,
     toggleShuffle,
     toggleRepeatMode,
+    clearRecentlyPlayed,
     setError,
   } = player;
 
-  // Active accent color
-  const accentColor = currentSong?.colorAccent || '#f59e0b';
+  // Active accent color (language-aware)
+  const accentColor = currentSong ? getAccentForSong(currentSong) : '#f59e0b';
 
   // Media Session Handlers for Solo Mode
   const soloMediaHandlers = React.useMemo(
@@ -131,10 +135,13 @@ export function RandomRadioApp() {
 
   // Keyboard Shortcuts Handlers
   const closeAllModals = useCallback(() => {
+    setIsHomeOpen(false);
+    setIsBrowseOpen(false);
     setIsQueueOpen(false);
     setIsSearchOpen(false);
     setIsFavoritesOpen(false);
     setIsHistoryOpen(false);
+    setIsLibraryOpen(false);
     setIsUploadOpen(false);
     setIsShortcutsOpen(false);
     setIsCreateRoomOpen(false);
@@ -169,14 +176,41 @@ export function RandomRadioApp() {
 
   useKeyboardShortcuts(keyboardHandlers);
 
+  // Apply filters (toggle) and start/update the radio accordingly
+  const handleApplyFilter = useCallback(
+    (dimension: FilterDimension, value: string) => {
+      const updated = toggleFilter(activeFilters, dimension, value);
+      if (!hasStarted) startRadio(updated);
+      else setFilters(updated);
+      setIsHomeOpen(false);
+      setIsBrowseOpen(false);
+    },
+    [activeFilters, hasStarted, startRadio, setFilters]
+  );
+
+  const handleFiltersChange = useCallback(
+    (filters: ActiveFilter[]) => {
+      if (!hasStarted) startRadio(filters);
+      else setFilters(filters);
+    },
+    [hasStarted, startRadio, setFilters]
+  );
+
   // Custom song added callback
   const handleCustomSongAdded = useCallback(
     (newSong: Song) => {
-      setAllSongs((prev) => [newSong, ...prev]);
+      setAllSongs((prev) => {
+        const deduped = prev.filter((s) => s.id !== newSong.id);
+        return [newSong, ...deduped];
+      });
       jumpToSong(newSong.id);
     },
     [jumpToSong]
   );
+
+  const handleSongsChanged = useCallback((songs: Song[]) => {
+    setAllSongs(songs);
+  }, []);
 
   // Handle entering room
   const handleEnterRoom = useCallback(
@@ -200,7 +234,7 @@ export function RandomRadioApp() {
 
   // Otherwise, render Solo Random Radio
   return (
-    <main className="relative w-full min-h-screen bg-neutral-950 text-white overflow-hidden flex flex-col justify-between select-none">
+    <main className="relative w-full min-h-screen bg-neutral-950 text-white overflow-hidden flex flex-col select-none">
       {/* Dynamic Atmospheric Backdrop Lighting */}
       <div
         className="fixed inset-0 pointer-events-none transition-all duration-1000 blur-[140px] opacity-30"
@@ -212,122 +246,131 @@ export function RandomRadioApp() {
       {/* Top Header */}
       <Header
         isPlaying={isPlaying}
-        activeGenre={activeGenre}
         queueCount={Math.max(0, queue.length - currentIndex - 1)}
         favoritesCount={favoriteIds.length}
+        onOpenHome={() => setIsHomeOpen(true)}
+        onOpenBrowse={() => setIsBrowseOpen(true)}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenQueue={() => setIsQueueOpen(true)}
         onOpenFavorites={() => setIsFavoritesOpen(true)}
         onOpenHistory={() => setIsHistoryOpen(true)}
         onOpenUpload={() => setIsUploadOpen(true)}
+        onOpenLibrary={() => setIsLibraryOpen(true)}
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
         onOpenCreateRoom={() => setIsCreateRoomOpen(true)}
         onOpenJoinRoom={() => setIsJoinRoomOpen(true)}
         accentColor={accentColor}
       />
 
-      {/* Genre Filter Bar */}
-      <GenreBar
-        activeGenre={activeGenre}
-        onSelectGenre={setGenre}
+      {/* Catalog sync status (permission / offline warnings, non-blocking) */}
+      {catalogStatus === 'error' && (
+        <div className="relative z-30 w-full px-6 py-2 text-center text-[11px] font-mono text-amber-300 bg-amber-500/10 border-b border-amber-500/20">
+          Could not read the Firestore song catalog. Check that Firestore rules allow catalog reads and Anonymous Sign-In is
+          enabled — showing locally available songs only.
+        </div>
+      )}
+
+      {/* Dynamic Filter Bar (languages + active filter chips) */}
+      <FilterBar
+        allSongs={allSongs}
+        activeFilters={activeFilters}
+        onFiltersChange={handleFiltersChange}
+        onOpenBrowse={() => setIsBrowseOpen(true)}
         accentColor={accentColor}
       />
 
-      {/* Center Main Player Body */}
-      <section className="relative z-20 flex-1 flex flex-col items-center justify-center px-4 py-2 max-w-xl mx-auto w-full">
-        {/* Error / Skip Toast Alert */}
-        {error && (
-          <div className="w-full max-w-md mb-2 p-3 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs flex items-center justify-between shadow-xl animate-in fade-in slide-in-from-top-2">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
-              <span>{error}</span>
+      {/* Main content: Home view OR the now-playing display (stable shell) */}
+      <div className="relative z-20 flex-1 flex flex-col min-h-0 overflow-hidden">
+        {isHomeOpen ? (
+          <HomeView
+            allSongs={allSongs}
+            recentlyPlayed={recentlyPlayed}
+            favoriteIds={favoriteIds}
+            onFilterClick={handleApplyFilter}
+            onPlaySong={jumpToSong}
+            onClose={() => setIsHomeOpen(false)}
+            onAddSong={() => setIsUploadOpen(true)}
+            accentColor={accentColor}
+          />
+        ) : (
+          <section className="flex-1 flex flex-col items-center justify-center px-4 py-2 max-w-xl mx-auto w-full min-h-0 overflow-y-auto no-scrollbar">
+            {/* Error / Skip Toast Alert */}
+            {error && (
+              <div className="w-full max-w-md mb-2 p-3 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs flex items-center justify-between shadow-xl animate-in fade-in slide-in-from-top-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+                  <span>{error}</span>
+                </div>
+                <button
+                  onClick={() => setError(null)}
+                  className="text-neutral-400 hover:text-white font-bold ml-2 px-1"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            {/* Album Artwork with Vinyl Glow */}
+            <AlbumArt
+              currentSong={currentSong}
+              isPlaying={isPlaying}
+              isBuffering={isBuffering}
+            />
+
+            {/* Track Title, Movie, Singers, Genre Badge */}
+            <TrackInfo
+              currentSong={currentSong}
+              isPlaying={isPlaying}
+              activeFilters={activeFilters}
+              onFilterClick={handleApplyFilter}
+            />
+
+            {/* Audio Visualizer Wave */}
+            <div className="my-1">
+              <AudioVisualizer
+                isPlaying={isPlaying}
+                isBuffering={isBuffering}
+                accentColor={accentColor}
+                barCount={20}
+              />
             </div>
-            <button
-              onClick={() => setError(null)}
-              className="text-neutral-400 hover:text-white font-bold ml-2 px-1"
-            >
-              ×
-            </button>
-          </div>
+          </section>
         )}
+      </div>
 
-        {/* Album Artwork with Vinyl Glow */}
-        <AlbumArt
-          currentSong={currentSong}
-          isPlaying={isPlaying}
-          isBuffering={isBuffering}
-        />
-
-        {/* Track Title, Artist, Album, Genre Badge */}
-        <TrackInfo
-          currentSong={currentSong}
-          isPlaying={isPlaying}
-          onGenreClick={setGenre}
-        />
-
-        {/* Audio Visualizer Wave */}
-        <div className="my-1">
-          <AudioVisualizer
-            isPlaying={isPlaying}
-            isBuffering={isBuffering}
-            accentColor={accentColor}
-            barCount={20}
-          />
-        </div>
-
-        {/* Interactive Scrubber / Progress Bar */}
-        <ProgressBar
-          currentTime={currentTime}
-          duration={duration}
-          bufferedTime={bufferedTime}
-          onSeek={seek}
-          accentColor={accentColor}
-        />
-
-        {/* Playback Controls (Hero Play, Next, Prev, Shuffle, Repeat, Fav) */}
-        <PlayerControls
-          isPlaying={isPlaying}
-          isBuffering={isBuffering}
-          isShuffle={isShuffle}
-          repeatMode={repeatMode}
-          isFavorite={currentSong ? isFavorite(currentSong.id) : false}
-          onTogglePlay={togglePlay}
-          onNext={next}
-          onPrevious={previous}
-          onToggleShuffle={toggleShuffle}
-          onToggleRepeat={toggleRepeatMode}
-          onToggleFavorite={() => {
-            if (currentSong) toggleFavorite(currentSong.id);
-          }}
-          accentColor={accentColor}
-        />
-
-        {/* Volume & Bottom Options */}
-        <div className="w-full max-w-md flex items-center justify-between px-4 mt-1">
-          <VolumeControl
-            volume={volume}
-            isMuted={isMuted}
-            onVolumeChange={setVolume}
-            onToggleMute={toggleMute}
-            accentColor={accentColor}
-          />
-
-          <button
-            onClick={() => setIsQueueOpen(true)}
-            className="text-xs text-neutral-400 hover:text-white transition-colors font-medium flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-white/5"
-          >
-            <span>Upcoming:</span>
-            <span className="font-mono text-amber-300">
-              {Math.max(0, queue.length - currentIndex - 1)}
-            </span>
-          </button>
-        </div>
-      </section>
+      {/* Persistent bottom player bar (always accessible) */}
+      <BottomPlayerBar
+        currentSong={currentSong}
+        isPlaying={isPlaying}
+        isBuffering={isBuffering}
+        isShuffle={isShuffle}
+        repeatMode={repeatMode}
+        isFavorite={currentSong ? isFavorite(currentSong.id) : false}
+        currentTime={currentTime}
+        duration={duration}
+        bufferedTime={bufferedTime}
+        volume={volume}
+        isMuted={isMuted}
+        upcomingCount={Math.max(0, queue.length - currentIndex - 1)}
+        accentColor={accentColor}
+        onTogglePlay={togglePlay}
+        onNext={next}
+        onPrevious={previous}
+        onToggleShuffle={toggleShuffle}
+        onToggleRepeat={toggleRepeatMode}
+        onToggleFavorite={() => {
+          if (currentSong) toggleFavorite(currentSong.id);
+        }}
+        onSeek={seek}
+        onVolumeChange={setVolume}
+        onToggleMute={toggleMute}
+        onOpenQueue={() => setIsQueueOpen(true)}
+      />
 
       {/* Footer Branding */}
       <footer className="relative z-20 w-full py-3 px-6 text-center text-[11px] font-mono text-neutral-500 border-t border-white/5 backdrop-blur-sm flex flex-col sm:flex-row items-center justify-between gap-1">
         <div>
-          RANDOM RADIO • Continuous Shuffled Web Station
+          RANDOM RADIO • Indian Music Library
         </div>
         <div className="flex items-center gap-3">
           <span>Press <kbd className="px-1 py-0.2 rounded bg-white/10 text-neutral-300">Space</kbd> to Play/Pause</span>
@@ -341,16 +384,27 @@ export function RandomRadioApp() {
         </div>
       </footer>
 
-      {/* Modals & Overlays */}
+      {/* Views & Modals & Overlays */}
       {/* 1. Start Radio Initial Gesture Overlay */}
-      {!hasStarted && (
+      {!hasStarted && !isHomeOpen && (
         <StartRadioOverlay
           onStart={startRadio}
+          allSongs={allSongs}
           accentColor={accentColor}
+          onAddSong={() => setIsUploadOpen(true)}
         />
       )}
 
-      {/* 2. Queue Slide-over Drawer */}
+      {/* 2. Browse Library Drawer */}
+      <BrowseDrawer
+        isOpen={isBrowseOpen}
+        onClose={() => setIsBrowseOpen(false)}
+        allSongs={allSongs}
+        activeFilters={activeFilters}
+        onFiltersChange={handleFiltersChange}
+      />
+
+      {/* 3. Queue Slide-over Drawer */}
       <QueueDrawer
         isOpen={isQueueOpen}
         onClose={() => setIsQueueOpen(false)}
@@ -364,7 +418,7 @@ export function RandomRadioApp() {
         accentColor={accentColor}
       />
 
-      {/* 3. Search Modal */}
+      {/* 4. Search Modal */}
       <SearchModal
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
@@ -373,7 +427,7 @@ export function RandomRadioApp() {
         accentColor={accentColor}
       />
 
-      {/* 4. Favorites Modal */}
+      {/* 5. Favorites Modal */}
       <FavoritesModal
         isOpen={isFavoritesOpen}
         onClose={() => setIsFavoritesOpen(false)}
@@ -383,31 +437,42 @@ export function RandomRadioApp() {
         accentColor={accentColor}
       />
 
-      {/* 5. Recently Played History Modal */}
+      {/* 6. Recently Played History Modal */}
       <HistoryModal
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
         history={recentlyPlayed}
         onPlaySong={jumpToSong}
-        onClearHistory={() => {}}
+        onClearHistory={clearRecentlyPlayed}
         accentColor={accentColor}
       />
 
-      {/* 6. Upload Song Modal */}
+      {/* 7. My Library Management */}
+      <MyLibraryModal
+        isOpen={isLibraryOpen}
+        onClose={() => setIsLibraryOpen(false)}
+        allSongs={allSongs}
+        onPlaySong={jumpToSong}
+        onSongsChanged={handleSongsChanged}
+        accentColor={accentColor}
+      />
+
+      {/* 8. Upload Song Modal */}
       <SongUploadModal
         isOpen={isUploadOpen}
         onClose={() => setIsUploadOpen(false)}
         onSongAdded={handleCustomSongAdded}
+        allSongs={allSongs}
         accentColor={accentColor}
       />
 
-      {/* 7. Keyboard Shortcuts Modal */}
+      {/* 9. Keyboard Shortcuts Modal */}
       <ShortcutsModal
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
       />
 
-      {/* 8. Create Listening Room Modal */}
+      {/* 10. Create Listening Room Modal */}
       <CreateRoomModal
         isOpen={isCreateRoomOpen}
         onClose={() => setIsCreateRoomOpen(false)}
@@ -416,7 +481,7 @@ export function RandomRadioApp() {
         accentColor={accentColor}
       />
 
-      {/* 9. Join Listening Room Modal */}
+      {/* 11. Join Listening Room Modal */}
       <JoinRoomModal
         isOpen={isJoinRoomOpen}
         onClose={() => setIsJoinRoomOpen(false)}

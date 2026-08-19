@@ -26,6 +26,8 @@ interface PlayerControlsProps {
   onToggleRepeat: () => void;
   onToggleFavorite: () => void;
   accentColor?: string;
+  /** Compact sizing for the persistent bottom player bar. */
+  compact?: boolean;
 }
 
 export function PlayerControls({
@@ -41,24 +43,31 @@ export function PlayerControls({
   onToggleRepeat,
   onToggleFavorite,
   accentColor = '#f59e0b',
+  compact = false,
 }: PlayerControlsProps) {
   return (
-    <div className="flex items-center justify-center gap-3 sm:gap-6 my-3 sm:my-5 max-w-md mx-auto px-4">
+    <div
+      className={
+        compact
+          ? 'flex items-center justify-center gap-1 sm:gap-2.5 px-1'
+          : 'flex items-center justify-center gap-3 sm:gap-6 my-3 sm:my-5 max-w-md mx-auto px-4'
+      }
+    >
       {/* Shuffle Button */}
       <button
         onClick={onToggleShuffle}
         aria-label={isShuffle ? 'Disable shuffle' : 'Enable shuffle'}
         title={isShuffle ? 'Shuffle enabled (click to reshuffle)' : 'Shuffle disabled'}
-        className={`p-2.5 rounded-full transition-all relative ${
+        className={`rounded-full transition-all relative ${
           isShuffle
             ? 'text-white bg-white/10 shadow-inner'
             : 'text-neutral-500 hover:text-neutral-300 hover:bg-white/5'
-        }`}
+        } ${compact ? 'p-2' : 'p-2.5'}`}
       >
-        <Shuffle className="w-5 h-5" />
+        <Shuffle className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
         {isShuffle && (
           <span
-            className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full"
+            className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full"
             style={{ backgroundColor: accentColor }}
           />
         )}
@@ -69,9 +78,11 @@ export function PlayerControls({
         onClick={onPrevious}
         aria-label="Previous track"
         title="Previous track (Left Arrow)"
-        className="p-2.5 sm:p-3 rounded-full text-neutral-300 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+        className={`rounded-full text-neutral-300 hover:text-white hover:bg-white/10 active:scale-95 transition-all ${
+          compact ? 'p-2' : 'p-2.5 sm:p-3'
+        }`}
       >
-        <SkipBack className="w-6 h-6 fill-current" />
+        <SkipBack className={compact ? 'w-5 h-5 fill-current' : 'w-6 h-6 fill-current'} />
       </button>
 
       {/* Hero Play/Pause Button */}
@@ -79,7 +90,9 @@ export function PlayerControls({
         onClick={onTogglePlay}
         aria-label={isPlaying ? 'Pause' : 'Play'}
         title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-        className="relative group p-4 sm:p-5 rounded-full shadow-2xl active:scale-95 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-amber-500/30"
+        className={`relative group rounded-full shadow-2xl active:scale-95 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-amber-500/30 ${
+          compact ? 'p-3' : 'p-4 sm:p-5'
+        }`}
         style={{
           backgroundColor: '#ffffff',
           color: '#0a0a0a',
@@ -91,9 +104,9 @@ export function PlayerControls({
         />
         <div className="relative z-10">
           {isPlaying ? (
-            <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
+            <Pause className={compact ? 'w-5 h-5 fill-current' : 'w-7 h-7 sm:w-8 sm:h-8 fill-current'} />
           ) : (
-            <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current translate-x-0.5" />
+            <Play className={`${compact ? 'w-5 h-5 fill-current' : 'w-7 h-7 sm:w-8 sm:h-8 fill-current translate-x-0.5'}`} />
           )}
         </div>
       </button>
@@ -103,9 +116,11 @@ export function PlayerControls({
         onClick={onNext}
         aria-label="Next track"
         title="Next track (Right Arrow)"
-        className="p-2.5 sm:p-3 rounded-full text-neutral-300 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
+        className={`rounded-full text-neutral-300 hover:text-white hover:bg-white/10 active:scale-95 transition-all ${
+          compact ? 'p-2' : 'p-2.5 sm:p-3'
+        }`}
       >
-        <SkipForward className="w-6 h-6 fill-current" />
+        <SkipForward className={compact ? 'w-5 h-5 fill-current' : 'w-6 h-6 fill-current'} />
       </button>
 
       {/* Favorite Heart Button */}
@@ -113,14 +128,14 @@ export function PlayerControls({
         onClick={onToggleFavorite}
         aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
         title={isFavorite ? 'Favorited' : 'Favorite (F)'}
-        className={`p-2.5 rounded-full transition-all active:scale-125 ${
+        className={`rounded-full transition-all active:scale-125 ${
           isFavorite
             ? 'text-rose-500 hover:text-rose-400 bg-rose-500/10'
             : 'text-neutral-500 hover:text-rose-400 hover:bg-white/5'
-        }`}
+        } ${compact ? 'p-2' : 'p-2.5'}`}
       >
         <Heart
-          className={`w-5 h-5 transition-transform duration-200 ${
+          className={`transition-transform duration-200 ${compact ? 'w-4 h-4' : 'w-5 h-5'} ${
             isFavorite ? 'fill-current scale-110' : ''
           }`}
         />
@@ -131,20 +146,20 @@ export function PlayerControls({
         onClick={onToggleRepeat}
         aria-label={`Repeat mode: ${repeatMode}`}
         title={`Repeat mode: ${repeatMode}`}
-        className={`p-2.5 rounded-full transition-all relative ${
+        className={`rounded-full transition-all relative ${
           repeatMode !== 'off'
             ? 'text-white bg-white/10 shadow-inner'
             : 'text-neutral-500 hover:text-neutral-300 hover:bg-white/5'
-        }`}
+        } ${compact ? 'p-2' : 'p-2.5'}`}
       >
         {repeatMode === 'one' ? (
-          <Repeat1 className="w-5 h-5 text-amber-400" />
+          <Repeat1 className={compact ? 'w-4 h-4 text-amber-400' : 'w-5 h-5 text-amber-400'} />
         ) : (
-          <Repeat className="w-5 h-5" />
+          <Repeat className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
         )}
         {repeatMode !== 'off' && (
           <span
-            className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full"
+            className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full"
             style={{ backgroundColor: accentColor }}
           />
         )}

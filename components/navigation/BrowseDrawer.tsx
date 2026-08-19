@@ -7,7 +7,7 @@ import {
 import { Song, ActiveFilter, FilterDimension } from '@/types/music';
 import {
   getLanguages, getMusicDirectors, getHeroes, getHeroines,
-  getSingers, getLyricists, getMovies, getYears, getGenres,
+  getSingers, getLyricists, getMovies, getYears, getGenres, getArtists,
   toggleFilter, dimensionLabel,
 } from '@/lib/catalogUtils';
 
@@ -19,11 +19,12 @@ interface BrowseDrawerProps {
   onFiltersChange: (filters: ActiveFilter[]) => void;
 }
 
-type BrowseTab = 'language' | 'musicDirector' | 'hero' | 'heroine' | 'singer' | 'lyricist' | 'movie' | 'year' | 'genre';
+type BrowseTab = 'language' | 'musicDirector' | 'hero' | 'heroine' | 'singer' | 'lyricist' | 'artist' | 'movie' | 'year' | 'genre';
 
 const TABS: { id: BrowseTab; label: string; icon: React.ReactNode }[] = [
   { id: 'language',      label: 'Languages',       icon: <Globe className="w-3.5 h-3.5" /> },
   { id: 'musicDirector', label: 'Music Directors',  icon: <Music2 className="w-3.5 h-3.5" /> },
+  { id: 'artist',        label: 'Artists',           icon: <User className="w-3.5 h-3.5" /> },
   { id: 'hero',          label: 'Heroes',           icon: <User className="w-3.5 h-3.5" /> },
   { id: 'heroine',       label: 'Heroines',         icon: <User className="w-3.5 h-3.5" /> },
   { id: 'singer',        label: 'Singers',          icon: <Mic2 className="w-3.5 h-3.5" /> },
@@ -43,6 +44,7 @@ export function BrowseDrawer({
     switch (activeTab) {
       case 'language':      return getLanguages(allSongs);
       case 'musicDirector': return getMusicDirectors(allSongs);
+      case 'artist':        return getArtists(allSongs);
       case 'hero':          return getHeroes(allSongs);
       case 'heroine':       return getHeroines(allSongs);
       case 'singer':        return getSingers(allSongs);
@@ -164,7 +166,7 @@ export function BrowseDrawer({
               <p className="text-xs text-neutral-600 mt-1">Add songs to see them here.</p>
             </div>
           ) : filtered.length === 0 ? (
-            <p className="text-sm text-neutral-500 text-center mt-8">No results for "{search}"</p>
+            <p className="text-sm text-neutral-500 text-center mt-8">No results for &quot;{search}&quot;</p>
           ) : (
             <div className="grid grid-cols-1 gap-1">
               {filtered.map((value) => {
@@ -180,6 +182,7 @@ export function BrowseDrawer({
                     case 'heroine': return (s.heroines ?? []).some((h) => h.toLowerCase() === strVal.toLowerCase());
                     case 'singer': return (s.singers ?? []).some((sg) => sg.toLowerCase() === strVal.toLowerCase());
                     case 'lyricist': return (s.lyricists ?? []).some((l) => l.toLowerCase() === strVal.toLowerCase());
+                    case 'artist': return [...(s.musicDirectors ?? []), ...(s.singers ?? []), ...(s.heroes ?? []), ...(s.heroines ?? []), ...(s.lyricists ?? [])].some((a) => a.toLowerCase() === strVal.toLowerCase());
                     case 'movie': return (s.movie ?? '').toLowerCase() === strVal.toLowerCase();
                     case 'year': return String(s.year) === strVal;
                     case 'genre': return (s.genre ?? '').toLowerCase() === strVal.toLowerCase();

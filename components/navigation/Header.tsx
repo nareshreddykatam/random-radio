@@ -12,18 +12,23 @@ import {
   Users,
   Plus,
   LogIn,
+  Home,
+  Compass,
+  Library,
 } from 'lucide-react';
 
 interface HeaderProps {
   isPlaying: boolean;
-  activeGenre: string;
   queueCount: number;
   favoritesCount: number;
+  onOpenHome: () => void;
+  onOpenBrowse: () => void;
   onOpenSearch: () => void;
   onOpenQueue: () => void;
   onOpenFavorites: () => void;
   onOpenHistory: () => void;
   onOpenUpload: () => void;
+  onOpenLibrary: () => void;
   onOpenShortcuts: () => void;
   onOpenCreateRoom: () => void;
   onOpenJoinRoom: () => void;
@@ -32,14 +37,16 @@ interface HeaderProps {
 
 export function Header({
   isPlaying,
-  activeGenre,
   queueCount,
   favoritesCount,
+  onOpenHome,
+  onOpenBrowse,
   onOpenSearch,
   onOpenQueue,
   onOpenFavorites,
   onOpenHistory,
   onOpenUpload,
+  onOpenLibrary,
   onOpenShortcuts,
   onOpenCreateRoom,
   onOpenJoinRoom,
@@ -126,6 +133,28 @@ export function Header({
           )}
         </div>
 
+        {/* Home */}
+        <button
+          onClick={onOpenHome}
+          aria-label="Home"
+          title="Home"
+          className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-all flex items-center gap-2 text-xs font-medium"
+        >
+          <Home className="w-4 h-4" />
+          <span className="hidden md:inline">Home</span>
+        </button>
+
+        {/* Browse */}
+        <button
+          onClick={onOpenBrowse}
+          aria-label="Browse library"
+          title="Browse library"
+          className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-all flex items-center gap-2 text-xs font-medium"
+        >
+          <Compass className="w-4 h-4" />
+          <span className="hidden md:inline">Browse</span>
+        </button>
+
         {/* Search */}
         <button
           onClick={onOpenSearch}
@@ -160,10 +189,21 @@ export function Header({
         <button
           onClick={onOpenHistory}
           aria-label="Recently played tracks"
-          title="Playback History"
+          title="Recently Played"
           className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-all"
         >
           <History className="w-4 h-4" />
+        </button>
+
+        {/* My Library */}
+        <button
+          onClick={onOpenLibrary}
+          aria-label="My Library"
+          title="My Library"
+          className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-all flex items-center gap-1.5 text-xs font-medium"
+        >
+          <Library className="w-4 h-4 text-emerald-400" />
+          <span className="hidden lg:inline">My Library</span>
         </button>
 
         {/* Upload / Custom */}

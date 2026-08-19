@@ -56,7 +56,7 @@ export function SearchModal({ isOpen, onClose, allSongs, onPlaySong, accentColor
               <p className="text-xs text-neutral-600 mt-1">Add songs using the + Add Song button</p>
             </div>
           ) : results.length === 0 ? (
-            <p className="text-center text-sm text-neutral-500 py-8">No results for "{query}"</p>
+            <p className="text-center text-sm text-neutral-500 py-8">No results for &quot;{query}&quot;</p>
           ) : (
             <div className="p-2">
               {!query && (

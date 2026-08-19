@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { Disc3, Music2 } from 'lucide-react';
 import { Song } from '@/types/music';
+import { getSongArtistLine } from '@/lib/catalogUtils';
 
 interface AlbumArtProps {
   currentSong: Song | null;
@@ -80,7 +81,7 @@ export function AlbumArt({ currentSong, isPlaying, isBuffering }: AlbumArtProps)
               {currentSong?.title || 'Random Radio'}
             </p>
             <p className="text-neutral-400 text-sm mt-1">
-              {currentSong?.artist || 'Broadcasting Live'}
+              {currentSong ? getSongArtistLine(currentSong) : 'Broadcasting Live'}
             </p>
           </div>
         )}

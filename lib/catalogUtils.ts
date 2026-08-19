@@ -37,16 +37,30 @@ export function getLyricists(songs: Song[]): string[] {
   return unique(songs.flatMap((s) => s.lyricists ?? []));
 }
 
+export function getArtists(songs: Song[]): string[] {
+  return unique(songs.flatMap((s) => [
+    ...(s.musicDirectors ?? []),
+    ...(s.singers ?? []),
+    ...(s.heroes ?? []),
+    ...(s.heroines ?? []),
+    ...(s.lyricists ?? []),
+  ]));
+}
+
 export function getMovies(songs: Song[]): string[] {
   return unique(songs.map((s) => s.movie).filter(Boolean) as string[]);
 }
 
 export function getYears(songs: Song[]): number[] {
   const seen = new Set<number>();
-  return songs
-    .map((s) => s.year)
-    .filter((y): y is number => typeof y === 'number' && !seen.has(y) && seen.add(y))
-    .sort((a, b) => b - a);
+  const years: number[] = [];
+  for (const s of songs) {
+    if (typeof s.year === 'number' && !seen.has(s.year)) {
+      seen.add(s.year);
+      years.push(s.year);
+    }
+  }
+  return years.sort((a, b) => b - a);
 }
 
 export function getGenres(songs: Song[]): string[] {
@@ -75,6 +89,14 @@ function songMatchesFilter(song: Song, filter: ActiveFilter): boolean {
       return (song.singers ?? []).some((s) => s.toLowerCase() === val);
     case 'lyricist':
       return (song.lyricists ?? []).some((l) => l.toLowerCase() === val);
+    case 'artist':
+      return [
+        ...(song.musicDirectors ?? []),
+        ...(song.singers ?? []),
+        ...(song.heroes ?? []),
+        ...(song.heroines ?? []),
+        ...(song.lyricists ?? []),
+      ].some((a) => a.toLowerCase() === val);
     case 'movie':
       return (song.movie ?? '').toLowerCase() === val;
     case 'year':
@@ -168,6 +190,7 @@ export function dimensionLabel(dimension: FilterDimension): string {
     heroine:       'Heroine',
     singer:        'Singer',
     lyricist:      'Lyricist',
+    artist:        'Artist',
     movie:         'Movie',
     year:          'Year',
     genre:         'Genre',
@@ -222,4 +245,40 @@ export function getSongSubtitleLine(song: Song): string {
   if (song.year) parts.push(String(song.year));
   if (song.language) parts.push(song.language);
   return parts.join(' • ');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Artwork fallback order: song artwork → movie artwork → artist artwork → none
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function getArtworkForSong(song: Song, allSongs: Song[] = []): string | undefined {
+  if (song.artworkUrl) return song.artworkUrl;
+
+  const fallback = (matchFn: (other: Song) => boolean): string | undefined => {
+    if (!allSongs.length) return undefined;
+    const other = allSongs.find((s) => s.id !== song.id && !!s.artworkUrl && matchFn(s));
+    return other?.artworkUrl;
+  };
+
+  if (song.movie) {
+    const movieArt = fallback((s) => (s.movie ?? '').toLowerCase() === song.movie!.toLowerCase());
+    if (movieArt) return movieArt;
+  }
+
+  const people = [
+    ...(song.musicDirectors ?? []),
+    ...(song.singers ?? []),
+    ...(song.heroes ?? []),
+    ...(song.heroines ?? []),
+    ...(song.lyricists ?? []),
+  ];
+  for (const person of people) {
+    const art = fallback((s) =>
+      [...(s.musicDirectors ?? []), ...(s.singers ?? []), ...(s.heroes ?? []), ...(s.heroines ?? []), ...(s.lyricists ?? [])]
+        .some((p) => p.toLowerCase() === person.toLowerCase())
+    );
+    if (art) return art;
+  }
+
+  return undefined;
 }

@@ -1,6 +1,5 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getFirestore, Firestore } from 'firebase/firestore';
-import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getDatabase, Database } from 'firebase/database';
 
 const firebaseConfig = {
@@ -25,14 +24,12 @@ export const isFirebaseConfigured = Boolean(
 
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
-let storage: FirebaseStorage | null = null;
 let rtdb: Database | null = null;
 
 if (isFirebaseConfigured) {
   try {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     db = getFirestore(app);
-    storage = getStorage(app);
     if (firebaseConfig.databaseURL) {
       rtdb = getDatabase(app, firebaseConfig.databaseURL);
     } else {
@@ -43,4 +40,4 @@ if (isFirebaseConfigured) {
   }
 }
 
-export { app, db, storage, rtdb };
+export { app, db, rtdb };

@@ -11,6 +11,7 @@ import {
   runTransaction,
 } from 'firebase/database';
 import { rtdb, isFirebaseConfigured } from './firebase';
+import { ensureSignedIn } from './auth';
 import {
   RoomState,
   RoomMetadata,
@@ -168,6 +169,7 @@ export async function createRoom(
   // 2. Also save to Firebase if configured
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const roomRef = ref(rtdb, `rooms/${code}`);
       await set(roomRef, {
         ...initialRoomState,
@@ -231,6 +233,7 @@ export async function joinRoom(
   // 2. Also update Firebase if configured
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const participantRef = ref(rtdb, `rooms/${cleanCode}/participants/${user.userId}`);
       await set(participantRef, {
         userId: user.userId,
@@ -352,6 +355,7 @@ export async function updatePlayback(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const playbackRef = ref(rtdb, `rooms/${cleanCode}/playback`);
       await update(playbackRef, {
         ...updateData,
@@ -374,6 +378,7 @@ export async function addSongToRoomQueue(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const queueRef = push(ref(rtdb, `rooms/${cleanCode}/queue`));
       await set(queueRef, {
         id: `queue-${Date.now()}`,
@@ -396,6 +401,7 @@ export async function removeSongFromRoomQueue(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const queueRef = ref(rtdb, `rooms/${cleanCode}/queue`);
       const snapshot = await get(queueRef);
       if (snapshot.exists()) {
@@ -422,6 +428,7 @@ export async function transitionToNextSong(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const roomRef = ref(rtdb, `rooms/${cleanCode}`);
       await runTransaction(roomRef, (currentData) => {
         if (!currentData) return currentData;
@@ -458,6 +465,7 @@ export async function sendRoomChatMessage(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const msgRef = push(ref(rtdb, `rooms/${cleanCode}/messages`));
       await set(msgRef, {
         id: `msg-${Date.now()}`,
@@ -482,6 +490,7 @@ export async function updateParticipantPresence(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const presenceRef = ref(rtdb, `rooms/${cleanCode}/participants/${userId}`);
       await update(presenceRef, {
         online,
@@ -501,6 +510,7 @@ export async function transferRoomHost(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const participantsRef = ref(rtdb, `rooms/${cleanCode}/participants`);
       const snapshot = await get(participantsRef);
       if (snapshot.exists()) {
@@ -525,6 +535,7 @@ export async function updateRoomSettings(
 
   if (isFirebaseConfigured && rtdb) {
     try {
+      await ensureSignedIn();
       const settingsRef = ref(rtdb, `rooms/${cleanCode}/settings`);
       await update(settingsRef, settings);
     } catch (e) {}

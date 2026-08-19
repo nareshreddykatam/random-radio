@@ -43,6 +43,7 @@ export type FilterDimension =
   | 'heroine'
   | 'singer'
   | 'lyricist'
+  | 'artist'
   | 'movie'
   | 'year'
   | 'genre';

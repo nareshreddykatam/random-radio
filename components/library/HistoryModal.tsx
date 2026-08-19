@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { History, X, Play, Trash2, Music2 } from 'lucide-react';
 import { PlayHistoryItem } from '@/types/music';
 import { formatTime } from '@/lib/utils';
+import { getSongArtistLine, getSongSubtitleLine } from '@/lib/catalogUtils';
 
 interface HistoryModalProps {
   isOpen: boolean;
@@ -107,14 +108,14 @@ export function HistoryModal({
                       {item.song.title}
                     </h4>
                     <p className="text-xs text-neutral-400 truncate">
-                      {item.song.artist} • <span className="text-neutral-500">{item.song.genre}</span>
+                      {getSongArtistLine(item.song)} • <span className="text-neutral-500">{getSongSubtitleLine(item.song)}</span>
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2 pl-2">
                   <span className="text-xs font-mono text-neutral-400">
-                    {formatTime(item.song.duration)}
+                    {formatTime(item.song.duration ?? 0)}
                   </span>
                 </div>
               </div>

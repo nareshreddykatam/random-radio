@@ -6,6 +6,7 @@ import { ListMusic, Plus, Trash2, Sparkles, Music2, User } from 'lucide-react';
 import { Song } from '@/types/music';
 import { RoomQueueItem } from '@/types/room';
 import { formatTime } from '@/lib/utils';
+import { getSongArtistLine, getSongSubtitleLine } from '@/lib/catalogUtils';
 
 interface RoomQueueProps {
   currentSong: Song | null;
@@ -35,7 +36,8 @@ export function RoomQueue({
     const song = allSongs.find((s) => s.id === item.songId) || {
       id: item.songId,
       title: 'Shared Track',
-      artist: 'Various Artists',
+      movie: 'Listening Room',
+      language: 'Hindi',
       genre: 'Music',
       audioUrl: '',
       duration: 180,
@@ -95,12 +97,12 @@ export function RoomQueue({
                     {currentSong.title}
                   </h4>
                   <p className="text-[11px] text-neutral-400 truncate">
-                    {currentSong.artist} • {currentSong.genre}
+                    {getSongArtistLine(currentSong)} • {getSongSubtitleLine(currentSong)}
                   </p>
                 </div>
               </div>
               <span className="text-xs font-mono text-neutral-400 pl-2">
-                {formatTime(currentSong.duration)}
+                {formatTime(currentSong.duration ?? 0)}
               </span>
             </div>
           </div>
@@ -146,7 +148,7 @@ export function RoomQueue({
                           {song.title}
                         </h4>
                         <p className="text-[10px] text-neutral-400 truncate flex items-center gap-1">
-                          <span>{song.artist}</span>
+                          <span>{getSongArtistLine(song)}</span>
                           <span className="text-neutral-600">•</span>
                           <span className="text-amber-400/80 flex items-center gap-0.5">
                             <User className="w-2.5 h-2.5" />
@@ -158,7 +160,7 @@ export function RoomQueue({
 
                     <div className="flex items-center gap-2 pl-2">
                       <span className="text-xs font-mono text-neutral-500">
-                        {formatTime(song.duration)}
+                        {formatTime(song.duration ?? 0)}
                       </span>
                       {canRemove && (
                         <button

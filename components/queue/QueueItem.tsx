@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Play, Trash2, Music2 } from 'lucide-react';
 import { Song } from '@/types/music';
 import { formatTime } from '@/lib/utils';
+import { getSongArtistLine, getSongSubtitleLine } from '@/lib/catalogUtils';
 import { AudioVisualizer } from '../player/AudioVisualizer';
 
 interface QueueItemProps {
@@ -80,7 +81,7 @@ export function QueueItem({
             {song.title}
           </h4>
           <p className="text-xs text-neutral-400 truncate">
-            {song.artist} • <span className="text-neutral-500">{song.genre}</span>
+            {getSongArtistLine(song)} • <span className="text-neutral-500">{getSongSubtitleLine(song)}</span>
           </p>
         </div>
       </div>
@@ -88,7 +89,7 @@ export function QueueItem({
       {/* Right: Duration & Actions */}
       <div className="flex items-center gap-2 pl-2">
         <span className="text-xs font-mono text-neutral-400">
-          {formatTime(song.duration)}
+          {formatTime(song.duration ?? 0)}
         </span>
 
         {onRemove && !isCurrent && (

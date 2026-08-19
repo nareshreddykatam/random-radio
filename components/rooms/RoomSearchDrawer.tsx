@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Search, X, Plus, Check, Music2 } from 'lucide-react';
 import { Song } from '@/types/music';
 import { formatTime } from '@/lib/utils';
-import { INITIAL_GENRES } from '@/data/mockSongs';
+import { searchSongs, getLanguages, getSongArtistLine, getSongSubtitleLine } from '@/lib/catalogUtils';
 
 interface RoomSearchDrawerProps {
   isOpen: boolean;
@@ -23,24 +23,17 @@ export function RoomSearchDrawer({
   accentColor = '#f59e0b',
 }: RoomSearchDrawerProps) {
   const [query, setQuery] = useState('');
-  const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [selectedLanguage, setSelectedLanguage] = useState<string>('All');
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
 
+  const languages = useMemo(() => getLanguages(allSongs), [allSongs]);
+
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return allSongs.filter((s) => {
-      const matchGenre =
-        selectedGenre === 'All' || s.genre.toLowerCase() === selectedGenre.toLowerCase();
-      if (!matchGenre) return false;
-      if (!q) return true;
-      return (
-        s.title.toLowerCase().includes(q) ||
-        s.artist.toLowerCase().includes(q) ||
-        s.album?.toLowerCase().includes(q) ||
-        s.genre.toLowerCase().includes(q)
-      );
-    });
-  }, [allSongs, query, selectedGenre]);
+    const matchesLanguage = (s: Song) =>
+      selectedLanguage === 'All' ||
+      (s.languages ?? (s.language ? [s.language] : [])).includes(selectedLanguage);
+    return searchSongs(allSongs, query).filter(matchesLanguage);
+  }, [allSongs, query, selectedLanguage]);
 
   if (!isOpen) return null;
 
@@ -88,22 +81,24 @@ export function RoomSearchDrawer({
           </button>
         </div>
 
-        {/* Genre Chips */}
-        <div className="px-4 py-2 border-b border-white/10 bg-neutral-950/40 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {INITIAL_GENRES.map((g) => (
-            <button
-              key={g}
-              onClick={() => setSelectedGenre(g)}
-              className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
-                selectedGenre === g
-                  ? 'bg-white text-neutral-950 font-semibold'
-                  : 'bg-white/5 hover:bg-white/10 text-neutral-400 hover:text-white'
-              }`}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
+        {/* Language Chips */}
+        {languages.length > 0 && (
+          <div className="px-4 py-2 border-b border-white/10 bg-neutral-950/40 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {['All', ...languages].map((lang) => (
+              <button
+                key={lang}
+                onClick={() => setSelectedLanguage(lang)}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
+                  selectedLanguage === lang
+                    ? 'bg-white text-neutral-950 font-semibold'
+                    : 'bg-white/5 hover:bg-white/10 text-neutral-400 hover:text-white'
+                }`}
+              >
+                {lang}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Results */}
         <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-1.5">
@@ -136,14 +131,14 @@ export function RoomSearchDrawer({
                       {song.title}
                     </h4>
                     <p className="text-[11px] text-neutral-400 truncate">
-                      {song.artist} • <span className="text-neutral-500">{song.genre}</span>
+                      {getSongArtistLine(song)} • <span className="text-neutral-500">{getSongSubtitleLine(song)}</span>
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2 pl-2">
                   <span className="text-xs font-mono text-neutral-400">
-                    {formatTime(song.duration)}
+                    {formatTime(song.duration ?? 0)}
                   </span>
                   <button
                     onClick={() => handleAdd(song)}
@@ -170,6 +165,16 @@ export function RoomSearchDrawer({
               </div>
             );
           })}
+
+          {filtered.length === 0 && (
+            <div className="py-12 text-center text-neutral-400">
+              <Music2 className="w-8 h-8 text-neutral-600 mx-auto mb-2" />
+              <p className="text-sm font-medium text-neutral-300">No songs found</p>
+              <p className="text-xs text-neutral-500 mt-1">
+                Try a different search or language
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

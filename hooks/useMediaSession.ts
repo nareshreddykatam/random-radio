@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Song } from '@/types/music';
+import { getSongArtistLine } from '@/lib/catalogUtils';
 
 interface MediaSessionHandlers {
   onPlay: () => void;
@@ -24,7 +25,7 @@ export function useMediaSession(
     if (currentSong) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: currentSong.title,
-        artist: currentSong.artist,
+        artist: getSongArtistLine(currentSong),
         album: currentSong.album || 'Random Radio Live',
         artwork: currentSong.artworkUrl
           ? [

@@ -31,7 +31,7 @@ export function useRadioPlayer({ allSongs }: UseRadioPlayerOptions) {
   const consecutiveFailuresRef = useRef(0);
   const MAX_FAILURES = 5;
 
-  const { addRecentlyPlayed, recentlyPlayed } = useRecentlyPlayed();
+  const { addRecentlyPlayed, recentlyPlayed, clearRecentlyPlayed } = useRecentlyPlayed();
 
   const queueEngine = useShuffleQueue(allSongs);
   const {
@@ -290,7 +290,7 @@ export function useRadioPlayer({ allSongs }: UseRadioPlayerOptions) {
     volume, isMuted, activeFilters, repeatMode, isShuffle, error, isBuffering,
     currentSong, queue, currentIndex, history, recentlyPlayed,
     startRadio, togglePlay, play, pause, next, previous, seek,
-    setVolume, toggleMute, setFilters, jumpToSong,
+    setVolume, toggleMute, setFilters, jumpToSong, clearRecentlyPlayed,
     removeFromQueue, reshuffle, toggleShuffle, setRepeatMode, toggleRepeatMode, setError,
   };
 }
