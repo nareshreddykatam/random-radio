@@ -61,6 +61,7 @@ function docToSong(id: string, data: Record<string, any>): Song {
     colorAccent: data.colorAccent ?? undefined,
     isCustom: data.isCustom ?? false,
     fileHash: data.fileHash ?? undefined,
+    providerId: data.providerId ?? undefined,
     createdAt: data.createdAt?.toDate?.()?.toISOString() ?? undefined,
     updatedAt: data.updatedAt?.toDate?.()?.toISOString() ?? undefined,
   };

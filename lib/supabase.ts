@@ -14,6 +14,7 @@ export const SUPABASE_URL = supabaseUrl;
 export const SUPABASE_BUCKETS = {
   music: 'music',
   artwork: 'artwork',
+  lofiMusic: 'lofi-music',
 } as const;
 
 let client: SupabaseClient | null = null;

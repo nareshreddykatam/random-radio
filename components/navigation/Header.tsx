@@ -15,7 +15,9 @@ import {
   Home,
   Compass,
   Library,
+  Disc3,
 } from 'lucide-react';
+import type { ListenerStatus } from '@/hooks/useActiveListeners';
 
 interface HeaderProps {
   isPlaying: boolean;
@@ -32,7 +34,11 @@ interface HeaderProps {
   onOpenShortcuts: () => void;
   onOpenCreateRoom: () => void;
   onOpenJoinRoom: () => void;
+  onOpenLofi: () => void;
+  lofiCount?: number;
   accentColor?: string;
+  listenerCount?: number;
+  listenerStatus?: ListenerStatus;
 }
 
 export function Header({
@@ -50,7 +56,11 @@ export function Header({
   onOpenShortcuts,
   onOpenCreateRoom,
   onOpenJoinRoom,
+  onOpenLofi,
+  lofiCount = 0,
   accentColor = '#f59e0b',
+  listenerCount = 0,
+  listenerStatus = 'idle',
 }: HeaderProps) {
   const [showRoomDropdown, setShowRoomDropdown] = useState(false);
 
@@ -90,6 +100,38 @@ export function Header({
 
       {/* Action Buttons */}
       <div className="flex items-center gap-1 sm:gap-2">
+        {/* LIVE LISTENERS INDICATOR */}
+        {listenerStatus === 'available' && (
+          <div
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 transition-colors"
+            title="People listening right now"
+            aria-label={`${listenerCount} listening now`}
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+            </span>
+            <span className="text-xs font-bold text-neutral-200 tabular-nums">
+              {listenerCount}
+            </span>
+            <span className="hidden lg:inline text-[10px] font-mono text-neutral-400">
+              listening now
+            </span>
+          </div>
+        )}
+        {listenerStatus === 'unavailable' && (
+          <div
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-neutral-500 transition-colors"
+            title="Listener count unavailable"
+            aria-label="Listener count unavailable"
+          >
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-neutral-500" />
+            <span className="hidden lg:inline text-[10px] font-mono text-neutral-500">
+              listeners unavailable
+            </span>
+          </div>
+        )}
+
         {/* ROOMS BUTTON WITH DROPDOWN */}
         <div className="relative">
           <button
@@ -204,6 +246,22 @@ export function Header({
         >
           <Library className="w-4 h-4 text-emerald-400" />
           <span className="hidden lg:inline">My Library</span>
+        </button>
+
+        {/* Lo-Fi Mode */}
+        <button
+          onClick={onOpenLofi}
+          aria-label="Lo-Fi Mode"
+          title="Lo-Fi Mode — chill versions"
+          className="p-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-300 hover:text-violet-200 transition-all flex items-center gap-1.5 text-xs font-bold"
+        >
+          <Disc3 className="w-4 h-4" />
+          <span className="hidden lg:inline">Lo-Fi</span>
+          {lofiCount > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-violet-500/30 text-violet-100 font-mono">
+              {lofiCount}
+            </span>
+          )}
         </button>
 
         {/* Upload / Custom */}

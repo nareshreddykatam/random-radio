@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Song, ActiveFilter, FilterDimension } from '@/types/music';
+import { Song, ActiveFilter, FilterDimension, LoFiSong } from '@/types/music';
 import { subscribeSongs } from '@/lib/dataProvider';
 import { CatalogStatus } from '@/lib/firestore';
+import { subscribeLoFiSongsFromFirestore } from '@/lib/lofi/lofiStore';
 import { getAccentForSong, toggleFilter } from '@/lib/catalogUtils';
 import { useRadioPlayer } from '@/hooks/useRadioPlayer';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useMediaSession } from '@/hooks/useMediaSession';
+import { useActiveListeners } from '@/hooks/useActiveListeners';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 
 import { Header } from '@/components/navigation/Header';
@@ -24,6 +26,7 @@ import { SearchModal } from '@/components/search/SearchModal';
 import { FavoritesModal } from '@/components/library/FavoritesModal';
 import { HistoryModal } from '@/components/library/HistoryModal';
 import { MyLibraryModal } from '@/components/library/MyLibraryModal';
+import { BulkImportModal } from '@/components/library/BulkImportModal';
 import { ShortcutsModal } from '@/components/modals/ShortcutsModal';
 import { SongUploadModal } from '@/components/modals/SongUploadModal';
 import { StartRadioOverlay } from '@/components/modals/StartRadioOverlay';
@@ -32,12 +35,23 @@ import { CreateRoomModal } from '@/components/rooms/CreateRoomModal';
 import { JoinRoomModal } from '@/components/rooms/JoinRoomModal';
 import { RoomView } from '@/components/rooms/RoomView';
 
+import { LoFiView } from '@/components/lofi/LoFiView';
+import { LoFiUploadModal } from '@/components/lofi/LoFiUploadModal';
+import { LoFiConvertModal } from '@/components/lofi/LoFiConvertModal';
+
 import { AlertCircle } from 'lucide-react';
 
 export function RandomRadioApp() {
   const [allSongs, setAllSongs] = useState<Song[]>([]);
   const [isCatalogLoaded, setIsCatalogLoaded] = useState(false);
   const [catalogStatus, setCatalogStatus] = useState<CatalogStatus>('loading');
+
+  // Lo-Fi catalog (separate collection + bucket, never mixed with allSongs)
+  const [lofiSongs, setLofiSongs] = useState<LoFiSong[]>([]);
+  const [lofiCatalogStatus, setLofiCatalogStatus] = useState<CatalogStatus>('loading');
+
+  // Mode: normal radio vs the dedicated Lo-Fi section
+  const [mode, setMode] = useState<'radio' | 'lofi'>('radio');
 
   // Active Listening Room state (null = Solo Mode, string = Room Mode)
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
@@ -51,9 +65,14 @@ export function RandomRadioApp() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCreateRoomOpen, setIsCreateRoomOpen] = useState(false);
   const [isJoinRoomOpen, setIsJoinRoomOpen] = useState(false);
+
+  // Lo-Fi modals
+  const [isLofiUploadOpen, setIsLofiUploadOpen] = useState(false);
+  const [convertTarget, setConvertTarget] = useState<Song | null>(null);
 
   // Favorites hook
   const { favoriteIds, toggleFavorite, isFavorite, getFavoriteSongs } = useFavorites();
@@ -66,6 +85,15 @@ export function RandomRadioApp() {
         setIsCatalogLoaded(true);
       },
       (status) => setCatalogStatus(status)
+    );
+    return unsubscribe;
+  }, []);
+
+  // Realtime Lo-Fi catalog listener (separate collection)
+  useEffect(() => {
+    const unsubscribe = subscribeLoFiSongsFromFirestore(
+      (songs) => setLofiSongs(songs),
+      (status) => setLofiCatalogStatus(status)
     );
     return unsubscribe;
   }, []);
@@ -112,6 +140,14 @@ export function RandomRadioApp() {
   // Active accent color (language-aware)
   const accentColor = currentSong ? getAccentForSong(currentSong) : '#f59e0b';
 
+  // Live "X listening now" presence (solo mode only — RoomView owns room presence)
+  const { activeListenerCount, listenerStatus: listenersStatus } = useActiveListeners({
+    enabled: !activeRoomCode && mode === 'radio',
+    isPlaying,
+    currentSongId: currentSong?.id,
+    page: 'radio',
+  });
+
   // Media Session Handlers for Solo Mode
   const soloMediaHandlers = React.useMemo(
     () => ({
@@ -143,6 +179,7 @@ export function RandomRadioApp() {
     setIsHistoryOpen(false);
     setIsLibraryOpen(false);
     setIsUploadOpen(false);
+    setIsBulkImportOpen(false);
     setIsShortcutsOpen(false);
     setIsCreateRoomOpen(false);
     setIsJoinRoomOpen(false);
@@ -221,6 +258,47 @@ export function RandomRadioApp() {
     [pause]
   );
 
+  // Enter/exit the dedicated Lo-Fi section (separate library, queue, radio)
+  const handleEnterLofi = useCallback(() => {
+    pause(); // Pause solo radio so the two engines never overlap
+    setIsHomeOpen(false);
+    setMode('lofi');
+  }, [pause]);
+
+  const handleExitLofi = useCallback(() => {
+    setMode('radio');
+  }, []);
+
+  // "View original" from a Lo-Fi song → jump the radio player to that song
+  const handleViewOriginal = useCallback(
+    (song: Song) => {
+      pause();
+      setMode('radio');
+      jumpToSong(song.id);
+    },
+    [pause, jumpToSong]
+  );
+
+  const handleLofiChanged = useCallback((songs: LoFiSong[]) => {
+    setLofiSongs(songs);
+  }, []);
+
+  const handleLofiAdded = useCallback((song: LoFiSong) => {
+    setLofiSongs((prev) => {
+      const deduped = prev.filter((s) => s.id !== song.id);
+      return [song, ...deduped];
+    });
+  }, []);
+
+  // Original added while in Lo-Fi mode: update the catalog without hijacking
+  // the (hidden) radio player.
+  const handleLofiOriginalAdded = useCallback((newSong: Song) => {
+    setAllSongs((prev) => {
+      const deduped = prev.filter((s) => s.id !== newSong.id);
+      return [newSong, ...deduped];
+    });
+  }, []);
+
   // If in Room Mode, render RoomView
   if (activeRoomCode) {
     return (
@@ -229,6 +307,40 @@ export function RandomRadioApp() {
         allSongs={allSongs}
         onLeaveRoom={() => setActiveRoomCode(null)}
       />
+    );
+  }
+
+  // If in Lo-Fi Mode, render the dedicated Lo-Fi section
+  if (mode === 'lofi') {
+    return (
+      <>
+        <LoFiView
+          lofiSongs={lofiSongs}
+          normalSongs={allSongs}
+          catalogStatus={lofiCatalogStatus}
+          onExit={handleExitLofi}
+          onOpenUpload={() => setIsLofiUploadOpen(true)}
+          onOpenConvert={(song) => setConvertTarget(song)}
+          onViewOriginal={handleViewOriginal}
+          onLofiChanged={handleLofiChanged}
+        />
+        <LoFiUploadModal
+          isOpen={isLofiUploadOpen}
+          onClose={() => setIsLofiUploadOpen(false)}
+          allSongs={allSongs}
+          onSongAdded={handleLofiOriginalAdded}
+          onLofiAdded={handleLofiAdded}
+        />
+        <LoFiConvertModal
+          isOpen={Boolean(convertTarget)}
+          onClose={() => setConvertTarget(null)}
+          song={convertTarget}
+          allSongs={allSongs}
+          lofiSongs={lofiSongs}
+          onConverted={handleLofiAdded}
+          onViewOriginal={handleViewOriginal}
+        />
+      </>
     );
   }
 
@@ -260,6 +372,10 @@ export function RandomRadioApp() {
         onOpenCreateRoom={() => setIsCreateRoomOpen(true)}
         onOpenJoinRoom={() => setIsJoinRoomOpen(true)}
         accentColor={accentColor}
+        listenerCount={activeListenerCount}
+        listenerStatus={listenersStatus}
+        onOpenLofi={handleEnterLofi}
+        lofiCount={lofiSongs.length}
       />
 
       {/* Catalog sync status (permission / offline warnings, non-blocking) */}
@@ -454,6 +570,31 @@ export function RandomRadioApp() {
         allSongs={allSongs}
         onPlaySong={jumpToSong}
         onSongsChanged={handleSongsChanged}
+        onOpenBulkImport={() => {
+          setIsLibraryOpen(false);
+          setIsBulkImportOpen(true);
+        }}
+        lofiSongs={lofiSongs}
+        onOpenLofiUpload={() => {
+          setIsLibraryOpen(false);
+          setIsLofiUploadOpen(true);
+        }}
+        onConvertLofi={(song) => {
+          setIsLibraryOpen(false);
+          setConvertTarget(song);
+        }}
+        onViewOriginal={(song) => {
+          setIsLibraryOpen(false);
+          handleViewOriginal(song);
+        }}
+        accentColor={accentColor}
+      />
+
+      {/* Bulk Import Modal */}
+      <BulkImportModal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        allSongs={allSongs}
         accentColor={accentColor}
       />
 
@@ -463,6 +604,26 @@ export function RandomRadioApp() {
         onClose={() => setIsUploadOpen(false)}
         onSongAdded={handleCustomSongAdded}
         allSongs={allSongs}
+        accentColor={accentColor}
+      />
+
+      {/* 8b. Lo-Fi modals (usable from radio mode via My Library) */}
+      <LoFiUploadModal
+        isOpen={isLofiUploadOpen}
+        onClose={() => setIsLofiUploadOpen(false)}
+        allSongs={allSongs}
+        onSongAdded={handleCustomSongAdded}
+        onLofiAdded={handleLofiAdded}
+        accentColor={accentColor}
+      />
+      <LoFiConvertModal
+        isOpen={Boolean(convertTarget)}
+        onClose={() => setConvertTarget(null)}
+        song={convertTarget}
+        allSongs={allSongs}
+        lofiSongs={lofiSongs}
+        onConverted={handleLofiAdded}
+        onViewOriginal={handleViewOriginal}
         accentColor={accentColor}
       />
 

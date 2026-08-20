@@ -28,8 +28,22 @@ export interface Song {
   colorAccent?: string;       // hex for atmospheric backdrop
   isCustom?: boolean;
   fileHash?: string;          // SHA-256 for duplicate detection
+  providerId?: string;        // MusicBrainz recording id (duplicate detection)
   createdAt?: string;
   updatedAt?: string;
+}
+
+/**
+ * A converted Lo-Fi derivative of a normal Song. Lives in its own
+ * `lofiSongs` Firestore collection + `lofi-music` Supabase bucket, never in
+ * the normal `songs` collection. `audioUrl` mirrors `lofiAudioUrl` so the
+ * existing player engine plays it unchanged.
+ */
+export interface LoFiSong extends Song {
+  version: 'lofi';
+  sourceSongId: string;   // the normal song this was derived from
+  lofiAudioUrl: string;   // stored in Firestore; mapped to audioUrl for playback
+  originalTitle?: string; // title of the original (same as title in practice)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

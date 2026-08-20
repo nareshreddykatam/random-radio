@@ -20,17 +20,19 @@ import {
 import { Song } from '@/types/music';
 import { isFirebaseConfigured } from '@/lib/firebase';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { upsertSongToFirestore } from '@/lib/firestore';
-import { uploadAudioFile, uploadArtworkFile } from '@/lib/storage';
-import { saveLocalCustomSong, findDuplicateByHash, findDuplicateByTitleMovie } from '@/lib/dataProvider';
-import {
-  computeFileHash,
-  extractMetadataFromFile,
-  suggestFromCatalog,
-  buildSongId,
-  ExtractedAudioMetadata,
-} from '@/lib/metadata';
+import { findDuplicateByHash, findDuplicateByTitleMovie } from '@/lib/dataProvider';
 import { ResolveResult } from '@/lib/metadata/types';
+import {
+  analyzeFileCore,
+  buildAnalyzeDeps,
+  buildUploadDeps,
+  buildSongPayload,
+  uploadItemCore,
+  toExistingSongRefs,
+  payloadToSong,
+  type ImportItem,
+  BULK_IMPORT_DEFAULTS,
+} from '@/lib/bulkImport';
 import { SongMetadataFields } from './SongMetadataFields';
 
 interface SongUploadModalProps {
@@ -51,57 +53,6 @@ type UploadStage = 'pick' | 'identifying' | 'confirm' | 'uploading';
 interface LogEntry {
   status: 'pending' | 'done' | 'error';
   text: string;
-}
-
-function dataUrlToFile(dataUrl: string, fallbackName: string, mime?: string): File {
-  const [meta, b64] = dataUrl.split(',');
-  const m = mime ?? meta.match(/data:([^;]+)/)?.[1] ?? 'image/jpeg';
-  const ext = m.includes('png') ? 'png' : m.includes('webp') ? 'webp' : m.includes('gif') ? 'gif' : 'jpg';
-  try {
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    return new File([bytes], `${fallbackName}.${ext}`, { type: m });
-  } catch {
-    return new File([new Uint8Array()], `${fallbackName}.${ext}`, { type: m });
-  }
-}
-
-function buildDraftFromResolution(
-  resolution: ResolveResult | null,
-  embedded: ExtractedAudioMetadata,
-  fileName: string
-): Partial<Song> {
-  const draft: Partial<Song> = {};
-  const r = resolution?.metadata;
-
-  if (r?.title?.value) draft.title = r.title.value;
-  if (r?.movie?.value) draft.movie = r.movie.value;
-  if (r?.album?.value) draft.album = r.album.value;
-  if (r?.languages?.value?.length) {
-    draft.languages = r.languages.value;
-    draft.language = r.languages.value[0];
-  }
-  if (r?.musicDirectors?.value?.length) draft.musicDirectors = r.musicDirectors.value;
-  if (r?.heroes?.value?.length) draft.heroes = r.heroes.value;
-  if (r?.heroines?.value?.length) draft.heroines = r.heroines.value;
-  if (r?.singers?.value?.length) draft.singers = r.singers.value;
-  if (r?.lyricists?.value?.length) draft.lyricists = r.lyricists.value;
-  if (r?.genre?.value) draft.genre = r.genre.value;
-  if (r?.year) draft.year = r.year.value;
-
-  // Fill anything still missing from embedded tags.
-  if (!draft.title && embedded.title) draft.title = embedded.title;
-  if (!draft.album && embedded.album) draft.album = embedded.album;
-  if (!draft.singers?.length && embedded.singers?.length) draft.singers = embedded.singers;
-  if (!draft.musicDirectors?.length && embedded.composer) draft.musicDirectors = [embedded.composer];
-  if (!draft.genre && embedded.genre) draft.genre = embedded.genre;
-  if (!draft.year && embedded.year) draft.year = embedded.year;
-
-  // Last resort: filename-derived title.
-  if (!draft.title) {
-    draft.title = fileName.replace(/\.[^/.]+$/, '').trim() || 'Untitled';
-  }
-
-  return draft;
 }
 
 export function SongUploadModal({
@@ -153,10 +104,6 @@ export function SongUploadModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  const pushLog = useCallback((entry: LogEntry) => {
-    setLog((prev) => [...prev.map((l) => (l.status === 'pending' ? { ...l, status: 'done' as const } : l)), entry]);
-  }, []);
-
   // ─── Step 1: pick file → automatic identification ─────────────────────────
   const handleAudioFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -164,75 +111,45 @@ export function SongUploadModal({
     setErrorMessage(null);
     setAudioFile(file);
     setStage('identifying');
+    setLog([
+      { status: 'pending', text: 'Reading audio tags…' },
+      { status: 'pending', text: 'Computing file fingerprint…' },
+      { status: 'pending', text: 'Querying MusicBrainz, iTunes & TMDB…' },
+    ]);
 
-    // 1. Embedded tags
-    setLog([{ status: 'pending', text: 'Reading audio tags…' }]);
-    let embedded: ExtractedAudioMetadata = {};
     try {
-      embedded = await extractMetadataFromFile(file);
-    } catch {
-      embedded = {};
+      const item = await analyzeFileCore(
+        { file, filePath: file.name },
+        toExistingSongRefs(allSongs),
+        buildAnalyzeDeps(),
+        BULK_IMPORT_DEFAULTS
+      );
+
+      setDuration(item.duration);
+      setFileHash(item.fileHash ?? '');
+      setResolution(item.resolution ?? null);
+      setDraft((item.draft ?? {}) as Partial<Song>);
+      setArtworkFile(item.artworkFile ?? null);
+      setServerArtwork(item.serverArtwork ?? null);
+
+      const identified = item.status === 'identified';
+      setLog([
+        {
+          status: 'done',
+          text: item.embedded?.title || item.embedded?.album ? 'Audio tags found' : 'No audio tags found',
+        },
+        { status: 'done', text: 'File fingerprint computed' },
+        {
+          status: identified ? 'done' : 'error',
+          text: identified ? 'Song identified' : 'Could not confidently identify this song.',
+        },
+      ]);
+      setStage('confirm');
+    } catch (err) {
+      console.error('Analysis failed:', err);
+      setErrorMessage('Analysis failed. Please try again.');
+      setStage('pick');
     }
-    if (embedded.duration) setDuration(embedded.duration);
-    if (embedded.title || embedded.singers?.length || embedded.album) {
-      pushLog({ status: 'done', text: 'Audio tags found' });
-    }
-
-    // 2. Fingerprint + hash-based duplicate check
-    pushLog({ status: 'pending', text: 'Computing file fingerprint…' });
-    let hash = '';
-    try {
-      hash = await computeFileHash(file);
-      setFileHash(hash);
-    } catch {}
-    try {
-      const dupByHash = await findDuplicateByHash(hash);
-      if (dupByHash) setDuplicate({ song: dupByHash, reason: 'hash' });
-    } catch {}
-
-    // 3. Metadata providers (MusicBrainz → iTunes → TMDB)
-    pushLog({ status: 'pending', text: 'Querying MusicBrainz, iTunes & TMDB…' });
-    let resolution: ResolveResult | null = null;
-    try {
-      const res = await fetch('/api/metadata/resolve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fileName: file.name,
-          duration: embedded.duration,
-          embedded: {
-            title: embedded.title,
-            artist: embedded.singers?.[0],
-            artists: embedded.singers,
-            album: embedded.album,
-            albumArtist: embedded.artists?.[0],
-            year: embedded.year,
-            genre: embedded.genre,
-            composer: embedded.composer,
-            lyricist: embedded.lyricist,
-            publisher: embedded.publisher,
-            track: embedded.track,
-          },
-        }),
-      });
-      if (res.ok) resolution = await res.json();
-    } catch {}
-    setResolution(resolution);
-
-    // 4. Build editable draft + enrich from existing library.
-    const draft = buildDraftFromResolution(resolution, embedded, file.name);
-    setDraft(suggestFromCatalog(allSongs, draft));
-
-    // 5. Artwork: embedded picture wins, otherwise use the provider artwork.
-    setArtworkFile(embedded.picture ?? null);
-    setServerArtwork(resolution?.artwork ?? null);
-
-    const identified = Boolean(resolution?.metadata?.identified);
-    pushLog({
-      status: identified ? 'done' : 'error',
-      text: identified ? 'Song identified' : 'Could not confidently identify this song.',
-    });
-    setStage('confirm');
   };
 
   // ─── Duplicate check before submit ─────────────────────────────────────────
@@ -276,22 +193,6 @@ export function SongUploadModal({
     await performUpload();
   };
 
-  const resolveArtworkForUpload = async (songId: string): Promise<File | null> => {
-    if (artworkFile) return artworkFile;
-    const sa = serverArtwork;
-    if (!sa) return null;
-    const name = `${songId}-cover`;
-    if (sa.dataUrl) return dataUrlToFile(sa.dataUrl, name, sa.mime);
-    if (sa.url) {
-      try {
-        const res = await fetch(sa.url);
-        const blob = await res.blob();
-        if (blob.size > 0) return new File([blob], `${name}.jpg`, { type: blob.type || 'image/jpeg' });
-      } catch {}
-    }
-    return null;
-  };
-
   const performUpload = async () => {
     if (!audioFile || !draft.title?.trim()) return;
     setIsSubmitting(true);
@@ -299,75 +200,36 @@ export function SongUploadModal({
     setStatusMessage('Preparing upload...');
 
     try {
-      const songId = buildSongId({ title: draft.title, movie: draft.movie });
-
-      let finalAudioUrl = '';
-      let finalArtworkUrl = '';
-
-      if (isSupabaseConfigured) {
-        setStatusMessage('Uploading audio to Supabase Storage...');
-        finalAudioUrl = await uploadAudioFile(audioFile, songId);
-
-        const artwork = await resolveArtworkForUpload(songId);
-        if (artwork) {
-          setStatusMessage('Uploading artwork to Supabase Storage...');
-          finalArtworkUrl = await uploadArtworkFile(artwork, songId);
-        }
-      } else {
-        finalAudioUrl = URL.createObjectURL(audioFile);
-        if (artworkFile) finalArtworkUrl = URL.createObjectURL(artworkFile);
-        else if (serverArtwork?.dataUrl) finalArtworkUrl = serverArtwork.dataUrl;
-      }
-
-      const songData: Song = {
-        id: songId,
-        title: draft.title.trim(),
-        movie: draft.movie?.trim() || undefined,
-        album: draft.album?.trim() || undefined,
-        languages: (draft.languages ?? (draft.language ? [draft.language] : [])).filter(Boolean),
-        language: draft.languages?.[0] ?? draft.language,
-        musicDirectors: draft.musicDirectors ?? [],
-        heroes: draft.heroes ?? [],
-        heroines: draft.heroines ?? [],
-        singers: draft.singers ?? [],
-        lyricists: draft.lyricists ?? [],
-        genre: draft.genre?.trim() || undefined,
-        year: draft.year,
-        audioUrl: finalAudioUrl,
-        artworkUrl: finalArtworkUrl || undefined,
-        duration: duration ?? draft.duration,
-        colorAccent: draft.colorAccent,
+      const item: ImportItem = {
+        key: `${audioFile.name}::${audioFile.size}::${audioFile.lastModified}`,
+        fileName: audioFile.name,
+        filePath: audioFile.name,
+        fileSize: audioFile.size,
+        file: audioFile,
+        status: 'pending',
+        progress: 0,
+        retryCount: 0,
+        draft: draft as ImportItem['draft'],
+        artworkFile,
+        serverArtwork,
         fileHash: fileHash || undefined,
-        isCustom: true,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        duration,
       };
 
-      if (isFirebaseConfigured) {
-        setStatusMessage('Saving song metadata to Firestore...');
-        await upsertSongToFirestore(songId, {
-          title: songData.title,
-          movie: songData.movie,
-          album: songData.album,
-          languages: songData.languages,
-          language: songData.language,
-          musicDirectors: songData.musicDirectors,
-          heroes: songData.heroes,
-          heroines: songData.heroines,
-          singers: songData.singers,
-          lyricists: songData.lyricists,
-          genre: songData.genre,
-          year: songData.year,
-          audioUrl: songData.audioUrl,
-          artworkUrl: songData.artworkUrl,
-          duration: songData.duration,
-          colorAccent: songData.colorAccent,
-          fileHash: songData.fileHash,
-          isCustom: true,
-        });
-      } else {
-        saveLocalCustomSong(songData);
+      const deps = buildUploadDeps();
+      const result = await uploadItemCore(deps, item, BULK_IMPORT_DEFAULTS, (p) => {
+        if (p >= 75 && p < 85) setStatusMessage('Uploading artwork…');
+      });
+
+      if (result.status === 'failed') {
+        throw new Error(result.error || 'Upload failed. Please try again.');
       }
+
+      const payload = buildSongPayload(result, {
+        audioUrl: result.uploadedAudioUrl!,
+        artworkUrl: result.uploadedArtworkUrl,
+      });
+      const songData = payloadToSong(payload);
 
       setStatusMessage('Song added to your library!');
       onSongAdded(songData);

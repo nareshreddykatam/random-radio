@@ -201,6 +201,8 @@ export async function resolveMetadata(input: ResolveInput): Promise<ResolveResul
   }
 
   // 6. Build every field with per-source confidence.
+  metadata.providerIds = mb?.id ? { musicBrainz: mb.id } : undefined;
+
   const mbTitle = mb?.title?.trim();
   const itTitle = itunes?.trackName?.trim();
   metadata.title = pickBest<string>([

@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { RoomState } from '@/types/room';
+import type { ListenerStatus } from '@/hooks/useActiveListeners';
 
 interface RoomHeaderProps {
   room: RoomState;
@@ -20,6 +21,8 @@ interface RoomHeaderProps {
   onOpenSettings?: () => void;
   onLeaveRoom: () => void;
   accentColor?: string;
+  listenerCount?: number;
+  listenerStatus?: ListenerStatus;
 }
 
 export function RoomHeader({
@@ -29,6 +32,8 @@ export function RoomHeader({
   onOpenSettings,
   onLeaveRoom,
   accentColor = '#f59e0b',
+  listenerCount = 0,
+  listenerStatus = 'idle',
 }: RoomHeaderProps) {
   const [copied, setCopied] = useState(false);
 
@@ -103,6 +108,30 @@ export function RoomHeader({
             </>
           )}
         </button>
+
+        {/* Global listeners pill */}
+        {listenerStatus === 'available' && (
+          <div
+            className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-neutral-300 flex items-center gap-1.5 text-xs font-mono"
+            title="People listening right now"
+            aria-label={`${listenerCount} listening now`}
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+            </span>
+            <span className="text-xs font-bold text-neutral-200 tabular-nums">{listenerCount}</span>
+          </div>
+        )}
+        {listenerStatus === 'unavailable' && (
+          <div
+            className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-neutral-500 flex items-center gap-1.5 text-xs font-mono"
+            title="Listener count unavailable"
+            aria-label="Listener count unavailable"
+          >
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-neutral-500" />
+          </div>
+        )}
 
         {/* Participants count pill */}
         <div className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-neutral-300 flex items-center gap-1.5 text-xs font-mono">

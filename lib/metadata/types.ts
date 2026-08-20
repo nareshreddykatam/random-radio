@@ -40,6 +40,12 @@ export interface ResolvedMetadata {
   overallConfidence: number;
   /** Ordered list of providers that contributed. */
   sourcesUsed: string[];
+  /** Stable provider identifiers (e.g. MusicBrainz recording id) when known. */
+  providerIds?: {
+    musicBrainz?: string;
+    itunes?: number;
+    tmdb?: number;
+  };
 }
 
 export interface ArtworkCandidate {

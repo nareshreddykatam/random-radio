@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Song } from '@/types/music';
 import { useRoom } from '@/hooks/useRoom';
 import { useRoomPlayback } from '@/hooks/useRoomPlayback';
+import { useActiveListeners } from '@/hooks/useActiveListeners';
 
 import { RoomHeader } from './RoomHeader';
 import { RoomQueue } from './RoomQueue';
@@ -87,6 +88,15 @@ export function RoomView({ roomCode, allSongs, onLeaveRoom }: RoomViewProps) {
   const accentColor = currentSong?.colorAccent || '#f59e0b';
   const participantsCount = room ? Object.values(room.participants).filter((p) => p.online).length : 0;
 
+  // Live "X listening now" presence for this room
+  const { activeListenerCount, listenerStatus: listenersStatus } = useActiveListeners({
+    enabled: Boolean(room),
+    isPlaying,
+    currentSongId: currentSong?.id,
+    roomCode,
+    page: 'room',
+  });
+
   if (isLoading || !room) {
     return (
       <div className="w-full min-h-screen bg-neutral-950 text-white flex flex-col items-center justify-center p-6 text-center">
@@ -115,6 +125,8 @@ export function RoomView({ roomCode, allSongs, onLeaveRoom }: RoomViewProps) {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onLeaveRoom={onLeaveRoom}
         accentColor={accentColor}
+        listenerCount={activeListenerCount}
+        listenerStatus={listenersStatus}
       />
 
       {/* Main Split Grid (Player on Left, Tabbed Side on Right) */}

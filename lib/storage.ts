@@ -5,6 +5,7 @@ import {
   SUPABASE_URL,
   SUPABASE_BUCKETS,
 } from './supabase';
+import { getLoFiObjectPath } from './lofi/lofiCore.ts';
 
 export interface UploadProgressCallback {
   (progress: number): void;
@@ -14,6 +15,7 @@ const AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'ogg'];
 const ARTWORK_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 const MAX_AUDIO_SIZE = 150 * 1024 * 1024; // 150 MB
 const MAX_ARTWORK_SIZE = 10 * 1024 * 1024; // 10 MB
+const MAX_LOFI_SIZE = 100 * 1024 * 1024; // 100 MB (converted output is ~1/5 of source)
 
 function safeId(id: string): string {
   return id.replace(/[^a-zA-Z0-9_.-]/g, '_');
@@ -205,6 +207,79 @@ export async function deleteSongFiles(songId: string, audioUrl?: string, artwork
   const artworkObject = urlToObject(artworkUrl);
   if (audioObject) candidates.push(audioObject);
   if (artworkObject) candidates.push(artworkObject);
+
+  const seen = new Set<string>();
+  await Promise.all(
+    candidates.map(async ({ bucket, path }) => {
+      const key = `${bucket}/${path}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      try {
+        await supabase.storage.from(bucket).remove([path]);
+      } catch (e) {
+        // File may not exist or auth unavailable — ignore
+      }
+    })
+  );
+}
+
+/**
+ * Uploads the converted Lo-Fi audio to `lofi-music/<lofiSongId>/lofi.mp3` in
+ * Supabase Storage and returns the public URL. Uses `upsert` so "Recreate"
+ * overwrites the same object. Throws a descriptive error on invalid input.
+ */
+export async function uploadLoFiAudioFile(
+  file: File,
+  lofiSongId: string,
+  onProgress?: UploadProgressCallback
+): Promise<string> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase Storage is not configured.');
+  }
+  assertValidFile(file, ['mp3'], MAX_LOFI_SIZE, 'Lo-Fi audio file');
+
+  const path = getLoFiObjectPath(lofiSongId);
+  const contentType = file.type || 'audio/mpeg';
+  await uploadObject(SUPABASE_BUCKETS.lofiMusic, path, file, contentType, onProgress);
+  return publicUrl(SUPABASE_BUCKETS.lofiMusic, path);
+}
+
+/**
+ * Best-effort deletion of a Lo-Fi song's audio in Supabase Storage. Derives
+ * the object path from the standard `lofi-music/<id>/lofi.mp3` layout and from
+ * the stored URL. Never throws.
+ */
+export async function deleteLoFiFiles(lofiSongId: string, lofiAudioUrl?: string): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const supabase = getSupabase();
+  if (!supabase) return;
+  await ensureSupabaseAuth();
+
+  const candidates: { bucket: string; path: string }[] = [
+    { bucket: SUPABASE_BUCKETS.lofiMusic, path: getLoFiObjectPath(lofiSongId) },
+  ];
+
+  const urlToObject = (url?: string): { bucket: string; path: string } | null => {
+    if (!url) return null;
+    try {
+      const u = new URL(url);
+      if (!SUPABASE_URL || u.hostname !== new URL(SUPABASE_URL).hostname) return null;
+      const marker = '/object/';
+      const idx = u.pathname.indexOf(marker);
+      if (idx === -1) return null;
+      const rest = decodeURIComponent(u.pathname.slice(idx + marker.length).split('?')[0]);
+      const segs = rest.split('/');
+      if (segs[0] === 'public') segs.shift();
+      const bucket = segs.shift();
+      if (!bucket || segs.length === 0) return null;
+      return { bucket, path: segs.join('/') };
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const obj = urlToObject(lofiAudioUrl);
+  if (obj) candidates.push(obj);
 
   const seen = new Set<string>();
   await Promise.all(
